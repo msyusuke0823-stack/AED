@@ -18,27 +18,31 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- 文言は script.js の I18N 辞書で言語ごとに差し替えます (ここに書いてあるのは日本語の初期表示) -->
   <header class="app-header">
-    <h1><span class="logo">♥</span> 日田AEDナビ <small>大分県日田市</small></h1>
-    <a class="call119" href="tel:119">119番に通報</a>
+    <h1><span class="logo">♥</span> <span data-i18n="header.name">日田AEDナビ</span> <small data-i18n="header.sub">大分県日田市</small></h1>
+    <div class="header-actions">
+      <select id="lang-select" class="lang-select" data-i18n-aria="lang.aria" aria-label="言語 / Language"></select>
+      <a class="call119" href="tel:119" data-i18n="call119" data-i18n-aria="call119.aria">119番に通報</a>
+    </div>
   </header>
 
   <main class="layout">
-    <section class="panel" aria-label="操作パネル">
-      <div class="emergency-note">
+    <section class="panel" data-i18n-aria="panel.aria" aria-label="操作パネル">
+      <div class="emergency-note" data-i18n-html="emergency">
         ⚠ 人が倒れたら、まず <strong>119番通報</strong> と <strong>胸骨圧迫</strong>。
         AEDは周囲の人に取りに行ってもらいましょう。
       </div>
 
       <div class="controls">
-        <button id="btn-locate" class="btn btn-primary" type="button">📍 現在地を取得</button>
-        <button id="btn-search" class="btn btn-danger" type="button" disabled>🔍 最短のAEDへの経路を表示</button>
+        <button id="btn-locate" class="btn btn-primary" type="button" data-i18n="btn.locate">📍 現在地を取得</button>
+        <button id="btn-search" class="btn btn-danger" type="button" disabled data-i18n="btn.search">🔍 最短のAEDへの経路を表示</button>
         <label class="check">
           <input type="checkbox" id="chk-available" checked>
-          <span>今利用できるAEDのみ対象にする</span>
+          <span data-i18n="chk.avail">今利用できるAEDのみ対象にする</span>
         </label>
-        <p class="hint">GPSが使えない場合は、地図をタップ/クリックするか、下の出発地を選んでください。</p>
-        <div id="start-points" class="chips" aria-label="出発地の候補"></div>
+        <p class="hint" data-i18n="hint">GPSが使えない場合は、地図をタップ/クリックするか、下の出発地を選んでください。</p>
+        <div id="start-points" class="chips" data-i18n-aria="sp.aria" aria-label="出発地の候補"></div>
       </div>
 
       <div id="status" class="status" role="status" aria-live="polite">AEDデータを読み込み中…</div>
@@ -46,23 +50,23 @@
       <div id="result" class="result" hidden></div>
 
       <div id="list-wrap" class="list-wrap" hidden>
-        <h2>近くのAED(直線距離順)</h2>
+        <h2 data-i18n="list.title">近くのAED(直線距離順)</h2>
         <ol id="nearby-list" class="nearby-list"></ol>
       </div>
 
       <details id="fallback" class="fallback" hidden>
-        <summary>AED.xlsx を自動で読み込めない場合</summary>
-        <p>ファイルを直接開いている場合などは、ここからAED.xlsxを選択してください。</p>
+        <summary data-i18n="fb.summary">AED.xlsx を自動で読み込めない場合</summary>
+        <p data-i18n="fb.text">ファイルを直接開いている場合などは、ここからAED.xlsxを選択してください。</p>
         <input type="file" id="file-input" accept=".xlsx,.xls">
       </details>
 
-      <p class="note">
+      <p class="note" data-i18n="note">
         日田市内のAEDを対象としています。徒歩ルートは OpenStreetMap のデータ(routing.openstreetmap.de)で計算しています。
         実際の通行可否・設置状況は現地で確認してください。
       </p>
     </section>
 
-    <section class="map-wrap" aria-label="地図">
+    <section class="map-wrap" data-i18n-aria="map.aria" aria-label="地図">
       <div id="map"></div>
     </section>
   </main>
