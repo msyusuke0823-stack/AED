@@ -1,76 +1,219 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>日田AEDナビ - 日田市内の最寄りAEDへの最短経路</title>
-  <meta name="description" content="大分県日田市内で、現在地から最も近いAEDまでの徒歩最短経路を表示するWebアプリです。">
-
-  <!-- Leaflet (地図) -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-
-  <!-- SheetJS (AED.xlsx の読み込み) -->
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-
-  <link rel="stylesheet" href="style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>日田AEDナビ</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{
+  --red:#d7263d; --red-dark:#a81a2d; --ink:#1b1f24; --muted:#5b6670;
+  --bg:#f5f6f7; --panel:#ffffff; --line:#dde1e5; --ok:#1c7c4a; --warn:#b26b00;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",Meiryo,sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column}
+header{background:var(--red);color:#fff;display:flex;align-items:center;gap:10px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top))}
+header h1{font-size:17px;margin:0;flex:1;line-height:1.2}
+header h1 small{display:block;font-weight:400;font-size:11px;opacity:.9}
+.call{background:#fff;color:var(--red-dark);font-weight:700;text-decoration:none;padding:9px 14px;border-radius:8px;font-size:15px;white-space:nowrap}
+.notice{background:#fff3f4;border-bottom:1px solid #f1c6cb;padding:7px 12px;font-size:12.5px;line-height:1.5}
+.controls{background:var(--panel);border-bottom:1px solid var(--line);padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select{font:inherit;font-size:14px}
+.btn{border:1px solid var(--line);background:#fff;color:var(--ink);padding:9px 12px;border-radius:8px;cursor:pointer}
+.btn.primary{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+.btn:disabled{opacity:.5}
+.btn:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #1a73e8;outline-offset:2px}
+label.chk{font-size:13px;display:flex;align-items:center;gap:6px;color:var(--muted)}
+select{padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff}
+#map{flex:1;min-height:200px}
+#result{background:var(--panel);border-top:1px solid var(--line);padding:10px 12px;padding-bottom:max(10px,env(safe-area-inset-bottom))}
+#result .main{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+#result .big{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
+#result .name{font-size:15px;font-weight:700}
+#result .sub{font-size:13px;color:var(--muted);margin-top:2px;line-height:1.5}
+#result .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+#status{font-size:13px;color:var(--muted)}
+.tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:4px;border:1px solid currentColor;margin-left:4px}
+.tag.ok{color:var(--ok)} .tag.warn{color:var(--warn)}
+.aed-pin{width:26px;height:26px;border-radius:50% 50% 50% 0;background:var(--red);transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);display:grid;place-items:center}
+.aed-pin span{transform:rotate(45deg);color:#fff;font-size:12px;font-weight:800}
+.aed-pin.best{background:var(--ok);width:32px;height:32px}
+.me-pin{width:16px;height:16px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 3px rgba(26,115,232,.35)}
+@media (prefers-color-scheme:dark){
+  :root{--ink:#eceff1;--muted:#a3adb5;--bg:#14171a;--panel:#1e2327;--line:#2f373d}
+  .btn,select{background:#262d32;color:var(--ink)}
+  .notice{background:#34191d;border-color:#5a2b32}
+}
+</style>
 </head>
 <body>
-  <!-- 文言は script.js の I18N 辞書で言語ごとに差し替えます (ここに書いてあるのは日本語の初期表示) -->
-  <header class="app-header">
-    <h1><span class="logo">♥</span> <span data-i18n="header.name">日田AEDナビ</span> <small data-i18n="header.sub">大分県日田市</small></h1>
-    <div class="header-actions">
-      <select id="lang-select" class="lang-select" data-i18n-aria="lang.aria" aria-label="言語 / Language"></select>
-      <a class="call119" href="tel:119" data-i18n="call119" data-i18n-aria="call119.aria">119番に通報</a>
-    </div>
-  </header>
+<header>
+  <h1>♥ 日田AEDナビ<small>大分県日田市 / 最寄りAEDまでの徒歩ルート</small></h1>
+  <a class="call" href="tel:119">119番に通報</a>
+</header>
+<div class="notice">人が倒れたら、まず <b>119番通報</b> と <b>胸骨圧迫</b>。AEDは周囲の人に取りに行ってもらいましょう。</div>
 
-  <main class="layout">
-    <section class="panel" data-i18n-aria="panel.aria" aria-label="操作パネル">
-      <div class="emergency-note" data-i18n-html="emergency">
-        ⚠ 人が倒れたら、まず <strong>119番通報</strong> と <strong>胸骨圧迫</strong>。
-        AEDは周囲の人に取りに行ってもらいましょう。
-      </div>
+<div class="controls">
+  <button class="btn primary" id="locate">📍 現在地から最短のAEDへ</button>
+  <select id="preset" aria-label="出発地を選ぶ">
+    <option value="">出発地を選ぶ</option>
+    <option value="33.3216,130.9408">JR日田駅付近</option>
+    <option value="33.3228,130.9316">豆田町付近</option>
+  </select>
+  <label class="chk"><input type="checkbox" id="onlyOpen"> 24時間または時間不明のAEDのみ</label>
+  <span id="status">AEDデータを読み込み中…</span>
+</div>
 
-      <div class="controls">
-        <button id="btn-locate" class="btn btn-primary" type="button" data-i18n="btn.locate">📍 現在地を取得</button>
-        <button id="btn-search" class="btn btn-danger" type="button" disabled data-i18n="btn.search">🔍 最短のAEDへの経路を表示</button>
-        <label class="check">
-          <input type="checkbox" id="chk-available" checked>
-          <span data-i18n="chk.avail">今利用できるAEDのみ対象にする</span>
-        </label>
-        <p class="hint" data-i18n="hint">GPSが使えない場合は、地図をタップ/クリックするか、下の出発地を選んでください。</p>
-        <div id="start-points" class="chips" data-i18n-aria="sp.aria" aria-label="出発地の候補"></div>
-      </div>
+<div id="map" role="application" aria-label="地図"></div>
 
-      <div id="status" class="status" role="status" aria-live="polite">AEDデータを読み込み中…</div>
+<div id="result" aria-live="polite">
+  <div class="sub">現在地を取得するか、地図をタップして出発地を指定してください。</div>
+</div>
 
-      <div id="result" class="result" hidden></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function(){
+  var BBOX = "32.95,130.70,33.45,131.20"; // 日田市周辺
+  var OVERPASS = ["https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter"];
+  var CACHE_KEY = "hita-aed-v1";
+  var CACHE_MS = 7*24*3600*1000;
 
-      <div id="list-wrap" class="list-wrap" hidden>
-        <h2 data-i18n="list.title">近くのAED(直線距離順)</h2>
-        <ol id="nearby-list" class="nearby-list"></ol>
-      </div>
+  var map = L.map("map",{zoomControl:true}).setView([33.3216,130.9408],13);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{
+    maxZoom:19, attribution:"© OpenStreetMap contributors"
+  }).addTo(map);
 
-      <details id="fallback" class="fallback" hidden>
-        <summary data-i18n="fb.summary">AED.xlsx を自動で読み込めない場合</summary>
-        <p data-i18n="fb.text">ファイルを直接開いている場合などは、ここからAED.xlsxを選択してください。</p>
-        <input type="file" id="file-input" accept=".xlsx,.xls">
-      </details>
+  var aeds = [], aedLayer = L.layerGroup().addTo(map);
+  var meMarker = null, routeLayer = null, me = null, token = 0;
+  var $status = document.getElementById("status");
+  var $result = document.getElementById("result");
+  var $only = document.getElementById("onlyOpen");
 
-      <p class="note" data-i18n="note">
-        日田市内のAEDを対象としています。徒歩ルートは OpenStreetMap のデータ(routing.openstreetmap.de)で計算しています。
-        実際の通行可否・設置状況は現地で確認してください。
-      </p>
-    </section>
+  function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+  function icon(cls){return L.divIcon({className:"",html:'<div class="aed-pin '+cls+'"><span>+</span></div>',iconSize:[26,26],iconAnchor:[13,26]})}
+  function dist(a,b){ // メートル
+    var R=6371000,r=Math.PI/180,dLat=(b[0]-a[0])*r,dLon=(b[1]-a[1])*r;
+    var x=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLon/2)*Math.sin(dLon/2);
+    return 2*R*Math.asin(Math.sqrt(x));
+  }
+  function fmtDist(m){return m>=1000?(m/1000).toFixed(1)+" km":Math.round(m)+" m"}
+  function fmtTime(s){var m=Math.max(1,Math.round(s/60));return m+"分"}
 
-    <section class="map-wrap" data-i18n-aria="map.aria" aria-label="地図">
-      <div id="map"></div>
-    </section>
-  </main>
+  function parse(json){
+    return (json.elements||[]).filter(function(e){return e.lat!=null&&e.lon!=null}).map(function(e){
+      var t=e.tags||{}, oh=t.opening_hours||"";
+      return {
+        id:e.id, lat:e.lat, lon:e.lon,
+        name:t.name||t["name:ja"]||t.description||"AED",
+        loc:t["defibrillator:location"]||t["addr:full"]||"",
+        oh:oh, is247:oh.replace(/\s/g,"")==="24/7",
+        access:t.access||""
+      };
+    });
+  }
+  function drawAeds(){
+    aedLayer.clearLayers();
+    aeds.forEach(function(a){
+      var m=L.marker([a.lat,a.lon],{icon:icon("")}).addTo(aedLayer);
+      m.bindPopup("<b>"+esc(a.name)+"</b>"+(a.loc?"<br>"+esc(a.loc):"")+(a.oh?"<br>利用時間: "+esc(a.oh):""));
+    });
+  }
+  function fetchOverpass(i){
+    var q='[out:json][timeout:25];node["emergency"="defibrillator"]('+BBOX+');out body;';
+    return fetch(OVERPASS[i]+"?data="+encodeURIComponent(q)).then(function(r){
+      if(!r.ok) throw new Error("HTTP "+r.status); return r.json();
+    }).catch(function(err){
+      if(i+1<OVERPASS.length) return fetchOverpass(i+1); throw err;
+    });
+  }
+  function loadData(){
+    try{
+      var c=JSON.parse(localStorage.getItem(CACHE_KEY)||"null");
+      if(c&&c.items&&Date.now()-c.t<CACHE_MS){aeds=c.items;drawAeds();$status.textContent="AED "+aeds.length+"件(保存済みデータ)";refresh();return}
+    }catch(e){}
+    fetchOverpass(0).then(function(j){
+      aeds=parse(j);drawAeds();
+      $status.textContent="AED "+aeds.length+"件を読み込みました";
+      try{localStorage.setItem(CACHE_KEY,JSON.stringify({t:Date.now(),items:aeds}))}catch(e){}
+      refresh();
+    }).catch(function(){
+      try{var c=JSON.parse(localStorage.getItem(CACHE_KEY)||"null");if(c&&c.items){aeds=c.items;drawAeds();$status.textContent="通信できないため保存済みの "+aeds.length+" 件を使用中";refresh();return}}catch(e){}
+      $status.textContent="AEDデータを取得できませんでした。通信状況を確認して再読み込みしてください。";
+    });
+  }
 
-  <script src="script.js"></script>
+  function candidates(){
+    var list=aeds.filter(function(a){return !$only.checked||!a.oh||a.is247});
+    return list.map(function(a){return {a:a,d:dist(me,[a.lat,a.lon])}}).sort(function(x,y){return x.d-y.d}).slice(0,3);
+  }
+  function route(a){
+    var url="https://routing.openstreetmap.de/routed-foot/route/v1/foot/"+me[1]+","+me[0]+";"+a.lon+","+a.lat+"?overview=full&geometries=geojson";
+    return fetch(url).then(function(r){if(!r.ok)throw new Error();return r.json()}).then(function(j){
+      var r0=j.routes&&j.routes[0]; if(!r0)throw new Error();
+      return {dist:r0.distance,dur:r0.duration,geo:r0.geometry};
+    });
+  }
+  function setMe(ll){
+    me=ll;
+    if(meMarker)meMarker.setLatLng(ll);
+    else meMarker=L.marker(ll,{icon:L.divIcon({className:"",html:'<div class="me-pin"></div>',iconSize:[16,16],iconAnchor:[8,8]}),zIndexOffset:1000}).addTo(map);
+    refresh();
+  }
+  function refresh(){
+    if(!me||!aeds.length){if(me&&!aeds.length)$result.innerHTML='<div class="sub">AEDデータの読み込みを待っています…</div>';return}
+    var my=++token, cs=candidates();
+    if(!cs.length){$result.innerHTML='<div class="sub">条件に合うAEDが見つかりません。条件を外してください。</div>';return}
+    $result.innerHTML='<div class="sub">徒歩ルートを計算中…</div>';
+    Promise.all(cs.map(function(c){
+      return route(c.a).then(function(r){c.r=r;return c}).catch(function(){return c});
+    })).then(function(rs){
+      if(my!==token)return;
+      var routed=rs.filter(function(c){return c.r}).sort(function(x,y){return x.r.dur-y.r.dur});
+      var best=routed[0]||rs[0];
+      show(best,!!best.r);
+    });
+  }
+  function show(c,hasRoute){
+    var a=c.a;
+    if(routeLayer){map.removeLayer(routeLayer);routeLayer=null}
+    if(hasRoute){
+      routeLayer=L.geoJSON(c.r.geo,{style:{color:"#1a73e8",weight:6,opacity:.85}}).addTo(map);
+      map.fitBounds(routeLayer.getBounds().extend(me),{padding:[40,40]});
+    }else{
+      routeLayer=L.polyline([me,[a.lat,a.lon]],{color:"#1a73e8",weight:5,dashArray:"8 8"}).addTo(map);
+      map.fitBounds(routeLayer.getBounds(),{padding:[40,40]});
+    }
+    var badge=a.is247?'<span class="tag ok">24時間</span>':(a.oh?'<span class="tag warn">利用時間 '+esc(a.oh)+'</span>':'<span class="tag warn">利用時間不明</span>');
+    var d=hasRoute?fmtDist(c.r.dist):fmtDist(c.d)+"(直線)";
+    var t=hasRoute?fmtTime(c.r.dur):"約"+fmtTime(c.d/1.2);
+    var nav="https://www.google.com/maps/dir/?api=1&origin="+me[0]+","+me[1]+"&destination="+a.lat+","+a.lon+"&travelmode=walking";
+    $result.innerHTML=
+      '<div class="main"><span class="big">'+esc(d)+' / 徒歩'+esc(t)+'</span><span class="name">'+esc(a.name)+badge+'</span></div>'+
+      (a.loc?'<div class="sub">設置場所: '+esc(a.loc)+'</div>':'')+
+      '<div class="sub">'+(hasRoute?'最短の徒歩ルートを表示しています。':'ルートを取得できなかったため直線距離で表示しています。')+' 設置状況は現地で確認してください。</div>'+
+      '<div class="row"><a class="btn primary" style="text-decoration:none" target="_blank" rel="noopener" href="'+nav+'">地図アプリで案内</a></div>';
+    aedLayer.eachLayer(function(l){var ll=l.getLatLng();if(ll.lat===a.lat&&ll.lng===a.lon)l.setIcon(icon("best"));else l.setIcon(icon(""))});
+  }
+
+  document.getElementById("locate").addEventListener("click",function(){
+    var b=this;
+    if(!navigator.geolocation){$status.textContent="この端末では現在地を取得できません。地図をタップしてください。";return}
+    b.disabled=true;$status.textContent="現在地を取得中…";
+    navigator.geolocation.getCurrentPosition(function(p){
+      b.disabled=false;$status.textContent="AED "+aeds.length+"件";setMe([p.coords.latitude,p.coords.longitude]);
+    },function(){
+      b.disabled=false;$status.textContent="現在地を取得できませんでした。地図をタップするか出発地を選んでください。";
+    },{enableHighAccuracy:true,timeout:10000,maximumAge:30000});
+  });
+  document.getElementById("preset").addEventListener("change",function(){
+    if(!this.value)return; var p=this.value.split(",").map(Number); map.setView(p,15); setMe(p);
+  });
+  $only.addEventListener("change",refresh);
+  map.on("click",function(e){setMe([e.latlng.lat,e.latlng.lng])});
+
+  loadData();
+})();
+</script>
 </body>
 </html>
